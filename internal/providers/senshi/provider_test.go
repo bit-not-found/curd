@@ -184,6 +184,53 @@ func TestGetEpisodeStreamsForModeResolvesVidcloudThroughProxy(t *testing.T) {
 	}
 }
 
+func TestGetEpisodeStreamsForModeResolvesDirectEmbedURLThroughProxy(t *testing.T) {
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/episode-embeds/62435/1":
+			_ = json.NewEncoder(w).Encode([]embedItem{{URL: server.URL + "/direct/master.txt", Status: "HardSub"}})
+		case "/direct/master.txt":
+			_, _ = io.WriteString(w, "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,DEFAULT=NO,URI=\"audio/0_ja.txt\"\n#EXT-X-MEDIA:TYPE=AUDIO,DEFAULT=NO,URI=\"audio/1_en.txt\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nvideo/main.txt\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	withSenshiTestClient(t, server.Client())
+	originalBase := baseURL
+	resetSenshiProxyForTest()
+	t.Cleanup(func() {
+		baseURL = originalBase
+		resetSenshiProxyForTest()
+	})
+	baseURL = server.URL
+
+	links, hints, err := getEpisodeStreamsForMode("62435", providers.PlaybackConfig{SubOrDub: "sub"}, 1)
+	if err != nil {
+		t.Fatalf("getEpisodeStreamsForMode: %v", err)
+	}
+	if len(links) != 1 {
+		t.Fatalf("unexpected links %#v", links)
+	}
+	resp, err := http.Get(links[0])
+	if err != nil {
+		t.Fatalf("fetch proxied manifest: %v", err)
+	}
+	manifest, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if strings.Contains(string(manifest), "1_en") || !strings.Contains(string(manifest), "0_ja") {
+		t.Fatalf("unexpected filtered manifest:\n%s", manifest)
+	}
+	if !strings.Contains(string(manifest), "127.0.0.1") {
+		t.Fatalf("nested playlist was not proxied:\n%s", manifest)
+	}
+	if hints[links[0]].Subtitle != "" {
+		t.Fatalf("expected no subtitle for direct embed URL, got %q", hints[links[0]].Subtitle)
+	}
+}
+
 func intPtr(value int) *int {
 	return &value
 }

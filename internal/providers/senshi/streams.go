@@ -41,7 +41,7 @@ func getEpisodeStreamsForMode(malIDStr string, config providers.PlaybackConfig, 
 	// with byte-identical results.
 	matched := make([]embedItem, 0, len(embeds))
 	for _, embed := range embeds {
-		if !senshiEmbedMatchesMode(embed.Status, mode) || embed.RemoteSourceID == nil || *embed.RemoteSourceID <= 0 {
+		if !senshiEmbedMatchesMode(embed.Status, mode) {
 			continue
 		}
 		matched = append(matched, embed)
@@ -54,6 +54,14 @@ func getEpisodeStreamsForMode(malIDStr string, config providers.PlaybackConfig, 
 	results := make([]embedSources, len(matched))
 	var wg sync.WaitGroup
 	for i := range matched {
+		// Direct-playlist embeds are resolved inline below; only embeds
+		// that still use a remote source id need the extra lookup.
+		if strings.TrimSpace(matched[i].URL) != "" {
+			continue
+		}
+		if matched[i].RemoteSourceID == nil || *matched[i].RemoteSourceID <= 0 {
+			continue
+		}
 		sourceID := *matched[i].RemoteSourceID
 		wg.Add(1)
 		go func(index, id int) {
@@ -69,6 +77,34 @@ func getEpisodeStreamsForMode(malIDStr string, config providers.PlaybackConfig, 
 	seen := make(map[string]struct{})
 	var lastErr error
 	for i := range matched {
+		embed := matched[i]
+
+		if masterURL := strings.TrimSpace(embed.URL); masterURL != "" {
+			// Senshi now serves embeds with a direct playlist URL (anidap
+			// CDN) instead of a remote source id. Play it through the proxy
+			// so playlist decryption and audio-rendition filtering still work.
+			if _, parseErr := url.Parse(masterURL); parseErr != nil || !strings.HasPrefix(masterURL, "http://") && !strings.HasPrefix(masterURL, "https://") {
+				lastErr = fmt.Errorf("invalid Senshi embed url %q", masterURL)
+				continue
+			}
+			streamURL, subtitleURL, err := registerSenshiStream(masterURL, audioRendition, "")
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			if _, exists := seen[streamURL]; exists {
+				continue
+			}
+			seen[streamURL] = struct{}{}
+			links = append(links, streamURL)
+			hints[streamURL] = providers.StreamPlaybackHint{Referrer: baseURL + "/", Subtitle: subtitleURL}
+			continue
+		}
+
+		if embed.RemoteSourceID == nil || *embed.RemoteSourceID <= 0 {
+			lastErr = fmt.Errorf("Senshi embed has neither url nor remote source")
+			continue
+		}
 		entries, err := results[i].entries, results[i].err
 		if err != nil {
 			lastErr = err

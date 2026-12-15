@@ -6,7 +6,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/wraient/curd/internal/curdhost"
 )
@@ -35,54 +38,117 @@ func newRequest(method, rawURL, referer string) (*http.Request, error) {
 	return req, nil
 }
 
+type anipubRequestOptions struct {
+	accept  string
+	referer string
+}
+
 func fetchJSON(rawURL, referer string, dest any) error {
-	req, err := newRequest(http.MethodGet, rawURL, referer)
+	body, err := fetchRaw(rawURL, anipubRequestOptions{accept: "application/json", referer: referer})
 	if err != nil {
 		return err
-	}
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := curdhost.HTTPClient().Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
-	if err != nil {
-		return err
-	}
-	if !curdhost.HTTPStatusOK(resp.StatusCode) {
-		return curdhost.HTTPStatusError("anipub request", resp.StatusCode, raw)
 	}
 	if dest == nil {
 		return nil
 	}
-	if err := json.Unmarshal(raw, dest); err != nil {
+	if err := json.Unmarshal(body, dest); err != nil {
 		return fmt.Errorf("parse anipub response: %w", err)
 	}
 	return nil
 }
 
 func fetchString(rawURL, referer string) (string, error) {
-	req, err := newRequest(http.MethodGet, rawURL, referer)
+	body, err := fetchRaw(rawURL, anipubRequestOptions{referer: referer})
 	if err != nil {
 		return "", err
 	}
+	return string(body), nil
+}
+
+func fetchRaw(rawURL string, options anipubRequestOptions) ([]byte, error) {
+	const maxRetries = 3
+	for attempt := 0; attempt <= maxRetries; attempt++ {
+		body, status, err := doAnipubRequest(rawURL, options)
+		if err != nil {
+			return nil, err
+		}
+		if status == http.StatusTooManyRequests && attempt < maxRetries {
+			time.Sleep(rateLimitBackoff(attempt, body))
+			continue
+		}
+		if !curdhost.HTTPStatusOK(status) {
+			return nil, curdhost.HTTPStatusError("anipub request", status, body)
+		}
+		return body, nil
+	}
+	return nil, fmt.Errorf("anipub request failed after %d attempts", maxRetries+1)
+}
+
+func doAnipubRequest(rawURL string, options anipubRequestOptions) (body []byte, status int, err error) {
+	req, err := newRequest(http.MethodGet, rawURL, options.referer)
+	if err != nil {
+		return nil, 0, err
+	}
+	req.Header.Set("Accept", "application/json, text/html, */*")
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	if options.accept != "" {
+		req.Header.Set("Accept", options.accept)
+	}
+
 	resp, err := curdhost.HTTPClient().Do(req)
 	if err != nil {
-		return "", err
+		return nil, 0, err
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
 	if err != nil {
-		return "", err
+		return nil, 0, err
 	}
-	if !curdhost.HTTPStatusOK(resp.StatusCode) {
-		return "", curdhost.HTTPStatusError("anipub request", resp.StatusCode, body)
+	return raw, resp.StatusCode, nil
+}
+
+// rateLimitBackoff computes how long to wait before retrying in response to
+// anipub's aggressive per-IP rate limits. It honors a hint embedded in the
+// error message (e.g. "try again in a minute", "Wait 60s") and otherwise
+// applies an exponential backoff.
+func rateLimitBackoff(attempt int, body []byte) time.Duration {
+	if hint := retryHintSeconds(body); hint > 0 && hint <= 120 {
+		return time.Duration(hint) * time.Second
 	}
-	return string(body), nil
+	return time.Duration(1<<uint(attempt)) * time.Second
+}
+
+var (
+	retryMinuteRE = regexp.MustCompile(`(?i)(?:in|wait|after)\s+(?:\D{0,10})?(\d+)\s*minutes?|(?:\D{0,20})?(\d+)\s*m\b`)
+	retrySecondRE = regexp.MustCompile(`(?i)(?:in|wait|after)\s+(?:a\s+)?(\d+)\s*seconds?|(?:\D{0,20})?(\d+)\s*s\b`)
+)
+
+func retryHintSeconds(body []byte) int {
+	message := string(body)
+	if regexp.MustCompile(`(?i)a minute`).MatchString(message) {
+		return 60
+	}
+	if matches := retryMinuteRE.FindStringSubmatch(message); len(matches) > 1 {
+		if seconds, err := strconv.Atoi(parseFirst(matches[1:])); err == nil && seconds > 0 {
+			return seconds * 60
+		}
+	}
+	if matches := retrySecondRE.FindStringSubmatch(message); len(matches) > 1 {
+		if seconds, err := strconv.Atoi(parseFirst(matches[1:])); err == nil && seconds > 0 {
+			return seconds
+		}
+	}
+	return 0
+}
+
+func parseFirst(groups []string) string {
+	for _, group := range groups {
+		if group != "" {
+			return group
+		}
+	}
+	return ""
 }
 
 func searchURL(query string) string {
