@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	defaultUpdateRepo          = "Wraient/curd"
+	defaultUpdateRepo          = "bit-not-found/curd"
 	updatePendingFileName      = "update_pending.json"
 	backgroundUpdateIdleDelay  = 4 * time.Second
 	defaultRemindLaterDuration = 24 * time.Hour

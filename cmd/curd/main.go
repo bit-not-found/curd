@@ -136,7 +136,7 @@ func main() {
 	internal.SetGlobalConfig(&userCurdConfig)
 
 	if *updateScript {
-		repo := "wraient/curd"
+		repo := "bit-not-found/curd"
 		fileName := "curd"
 
 		if err := internal.UpdateCurd(repo, fileName); err != nil {
