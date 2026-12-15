@@ -123,7 +123,59 @@ func contractHappyHandler(req *http.Request) (int, string) {
 	case host == "megaplay.buzz" && path == "/stream/s-2/107257/sub":
 		return 200, `<div id="player" data-id="13461"></div>`
 	case host == "megaplay.buzz" && path == "/stream/getSources":
-		return 200, `{"sources":{"file":"https://cdn.example/anipub/master.m3u8"},"tracks":[{"file":"https://cdn.example/anipub/eng.vtt","label":"English","kind":"captions","default":true}]}`
+		switch req.URL.Query().Get("id") {
+		case "13461":
+			return 200, `{"sources":{"file":"https://cdn.example/anipub/master.m3u8"},"tracks":[{"file":"https://cdn.example/anipub/eng.vtt","label":"English","kind":"captions","default":true}]}`
+		case "2001":
+			return 200, `{"sources":{"file":"https://cdn.example/animekai/sub.m3u8"},"tracks":[{"file":"https://cdn.example/animekai/eng.vtt","label":"English","kind":"captions","default":true}]}`
+		case "2002":
+			return 200, `{"sources":{"file":"https://cdn.example/animekai/dub.m3u8"},"tracks":[]}`
+		case "3001":
+			return 200, `{"sources":{"file":"https://cdn.example/hianimes/sub.m3u8"},"tracks":[{"file":"https://cdn.example/hianimes/eng.vtt","label":"English","kind":"captions","default":true}]}`
+		case "3002":
+			return 200, `{"sources":{"file":"https://cdn.example/hianimes/dub.m3u8"},"tracks":[]}`
+		}
+		return 404, "unknown player id"
+
+	// --- animekai (Laravel catalog + megaplay embeds) ---
+	case host == "animekai.be" && path == "/browse":
+		// The search parameter is mandatory, mirroring the real site.
+		if req.URL.Query().Get("keyword") == "" {
+			return 400, "missing keyword"
+		}
+		return 200, `<div class="aitem"><div class="inner"><a href="https://animekai.be/watch/frieren-beyond" class="poster"><div><img src="https://cdn.example/frieren.jpg" alt="Frieren"></div></a><a class="title" href="https://animekai.be/watch/frieren-beyond" title="Frieren: Beyond Journey's End" data-jp="葬送のフリーレン">Frieren</a><div class="info"><span class="sub">28</span><span><b>TV</b></span></div></div></div>`
+	case host == "animekai.be" && path == "/watch/frieren-beyond":
+		return 200, `<div class="eplist"><ul class="range"><li><a href="https://animekai.be/watch/frieren-beyond/ep-1" num="1" data-sub="1" data-dub="1">1</a></li><li><a href="https://animekai.be/watch/frieren-beyond/ep-2" num="2" data-sub="1" data-dub="1">2</a></li></ul></div>`
+	case host == "animekai.be" && path == "/watch/frieren-beyond/ep/1/sources":
+		return 200, `{"episode":{"id":1,"number":1},"sources":{"sub":[{"server_name":"Server 1","source_url":"https://megaplay.buzz/stream/mal/52991/1/sub"}],"dub":[{"server_name":"Server 1","source_url":"https://megaplay.buzz/stream/mal/52991/1/dub"}]}}`
+	case host == "megaplay.buzz" && path == "/stream/mal/52991/1/sub":
+		return 200, `<div data-id="2001"></div>`
+	case host == "megaplay.buzz" && path == "/stream/mal/52991/1/dub":
+		return 200, `<div data-id="2002"></div>`
+
+	// --- hianimes (hianimes.se frontend + animehot.cc API) ---
+	case host == "animehot.cc" && path == "/api/search":
+		// Search is a POST with a JSON title, mirroring the real API.
+		if req.Method != http.MethodPost {
+			return 400, "expected POST"
+		}
+		raw, _ := io.ReadAll(req.Body)
+		if !strings.Contains(string(raw), `"title"`) {
+			return 400, "missing title"
+		}
+		return 200, `[{"title":"Frieren: Beyond Journey's End","English":"Frieren: Beyond Journey's End","Japanese":"葬送のフリーレン","slugs":["a0","a1","a2","a3","a4","a5","a6","a7","a8","a9","frieren-beyond"],"mal_id":52991,"totalEpisodes":"28","image":"https://cdn.example/frieren.jpg","Type":"TV","Aired":"2023-09-29"}]`
+	case host == "animehot.cc" && path == "/api/anime/frieren-beyond":
+		return 200, `{"anime":{"_id":"hfrieren","title":"Frieren","mal_id":52991,"totalEpisodes":2,"totalSubbed":2,"totalDubbed":2}}`
+	case host == "animehot.cc" && path == "/api/episodes/hfrieren":
+		// The range parameters are mandatory, mirroring the real API.
+		if req.URL.Query().Get("start") == "" || req.URL.Query().Get("end") == "" {
+			return 400, "missing range"
+		}
+		return 200, `{"total":2,"episodes":[{"episodeNumber":1,"link":{"sub":["https://megaplay.buzz/stream/s-2/3001/sub"],"dub":["https://megaplay.buzz/stream/s-2/3001/dub"]}},{"episodeNumber":2,"link":{"sub":["https://megaplay.buzz/stream/s-2/3001/sub"],"dub":["https://megaplay.buzz/stream/s-2/3001/dub"]}}]}`
+	case host == "megaplay.buzz" && path == "/stream/s-2/3001/sub":
+		return 200, `<div data-id="3001"></div>`
+	case host == "megaplay.buzz" && path == "/stream/s-2/3001/dub":
+		return 200, `<div data-id="3002"></div>`
 
 	// --- anineko ---
 	case host == "anineko.to" && path == "/ajax/search":
@@ -334,9 +386,13 @@ var contractCases = []contractCase{
 	{name: "anilight", provider: "anilight", query: "frieren", mode: "sub"},
 	{name: "animex", provider: "animex", query: "frieren", mode: "sub"},
 	{name: "aniwaves", provider: "aniwaves", query: "frieren", mode: "sub"},
+	{name: "animekai", provider: "animekai", query: "frieren", mode: "sub"},
+	{name: "hianimes", provider: "hianimes", query: "frieren", mode: "sub"},
 	{name: "anilight-dub", provider: "anilight", query: "frieren", mode: "dub"},
 	{name: "animex-dub", provider: "animex", query: "frieren", mode: "dub"},
 	{name: "aniwaves-dub", provider: "aniwaves", query: "frieren", mode: "dub"},
+	{name: "animekai-dub", provider: "animekai", query: "frieren", mode: "dub"},
+	{name: "hianimes-dub", provider: "hianimes", query: "frieren", mode: "dub"},
 }
 
 // runContractFlow executes Search -> Episodes -> Stream -> playlist probe
@@ -407,7 +463,7 @@ func TestProviderContractOffline(t *testing.T) {
 }
 
 func TestProviderRegistryComplete(t *testing.T) {
-	want := []string{"allanime", "anikoto", "anilight", "animepahe", "animex", "anineko", "anipm", "anipub", "aniwaves", "senshi"}
+	want := []string{"allanime", "anikoto", "anilight", "animekai", "animepahe", "animex", "anineko", "anipm", "anipub", "aniwaves", "hianimes", "senshi"}
 	got := providers.RegisteredNames()
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("RegisteredNames = %v, want %v", got, want)

@@ -247,7 +247,7 @@ func TestResolveMegaplayStreamUsesDubMode(t *testing.T) {
 	t.Cleanup(func() { megaplayBaseURL = originalMega })
 	megaplayBaseURL = megaplay.URL
 
-	streamURL, subtitle, err := resolveMegaplayStream("https://anipub.org/video/42/sub", "dub")
+	streamURL, subtitle, err := resolveMegaplayStream("https://anipub.org/video/42/dub", "dub")
 	if err != nil {
 		t.Fatalf("resolveMegaplayStream: %v", err)
 	}

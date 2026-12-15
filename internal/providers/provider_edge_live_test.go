@@ -13,10 +13,12 @@ import (
 	_ "github.com/wraient/curd/internal/loadproviders"
 	"github.com/wraient/curd/internal/providers"
 	"github.com/wraient/curd/internal/providers/anilight"
+	"github.com/wraient/curd/internal/providers/animekai"
 	"github.com/wraient/curd/internal/providers/animex"
 	"github.com/wraient/curd/internal/providers/anineko"
 	"github.com/wraient/curd/internal/providers/anipub"
 	"github.com/wraient/curd/internal/providers/aniwaves"
+	"github.com/wraient/curd/internal/providers/hianimes"
 	"github.com/wraient/curd/internal/providers/senshi"
 )
 
@@ -185,6 +187,30 @@ func edgeProviders() []edgeProvider {
 			},
 			streams: func(id string, cfg providers.PlaybackConfig, ep int) ([]string, map[string]providers.StreamPlaybackHint, error) {
 				return (&animex.Provider{}).GetEpisodeURLForModeWithHints(cfg, id, ep, cfg.SubOrDub)
+			},
+		},
+		{
+			name: "animekai",
+			search: func(q, mode string) ([]providers.SelectionOption, error) {
+				return (&animekai.Provider{}).SearchAnime(q, mode)
+			},
+			episodes: func(id, mode string) ([]string, error) {
+				return (&animekai.Provider{}).EpisodesList(id, mode)
+			},
+			streams: func(id string, cfg providers.PlaybackConfig, ep int) ([]string, map[string]providers.StreamPlaybackHint, error) {
+				return (&animekai.Provider{}).GetEpisodeURLForModeWithHints(cfg, id, ep, cfg.SubOrDub)
+			},
+		},
+		{
+			name: "hianimes",
+			search: func(q, mode string) ([]providers.SelectionOption, error) {
+				return (&hianimes.Provider{}).SearchAnime(q, mode)
+			},
+			episodes: func(id, mode string) ([]string, error) {
+				return (&hianimes.Provider{}).EpisodesList(id, mode)
+			},
+			streams: func(id string, cfg providers.PlaybackConfig, ep int) ([]string, map[string]providers.StreamPlaybackHint, error) {
+				return (&hianimes.Provider{}).GetEpisodeURLForModeWithHints(cfg, id, ep, cfg.SubOrDub)
 			},
 		},
 		{

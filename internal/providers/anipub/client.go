@@ -67,13 +67,20 @@ func fetchString(rawURL, referer string) (string, error) {
 
 func fetchRaw(rawURL string, options anipubRequestOptions) ([]byte, error) {
 	const maxRetries = 3
+	// The host abandons a provider search after 15s, so retries must fit in
+	// a small budget instead of sleeping on an upstream hint for minutes.
+	deadline := time.Now().Add(8 * time.Second)
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		body, status, err := doAnipubRequest(rawURL, options)
 		if err != nil {
 			return nil, err
 		}
 		if status == http.StatusTooManyRequests && attempt < maxRetries {
-			time.Sleep(rateLimitBackoff(attempt, body))
+			wait := rateLimitBackoff(attempt, body)
+			if remaining := time.Until(deadline); remaining <= 0 || wait > remaining {
+				return nil, curdhost.HTTPStatusError("anipub request", status, body)
+			}
+			time.Sleep(wait)
 			continue
 		}
 		if !curdhost.HTTPStatusOK(status) {
@@ -120,13 +127,14 @@ func rateLimitBackoff(attempt int, body []byte) time.Duration {
 }
 
 var (
-	retryMinuteRE = regexp.MustCompile(`(?i)(?:in|wait|after)\s+(?:\D{0,10})?(\d+)\s*minutes?|(?:\D{0,20})?(\d+)\s*m\b`)
-	retrySecondRE = regexp.MustCompile(`(?i)(?:in|wait|after)\s+(?:a\s+)?(\d+)\s*seconds?|(?:\D{0,20})?(\d+)\s*s\b`)
+	retryMinuteRE  = regexp.MustCompile(`(?i)(?:in|wait|after)\s+(?:\D{0,10})?(\d+)\s*minutes?|(?:\D{0,20})?(\d+)\s*m\b`)
+	retrySecondRE  = regexp.MustCompile(`(?i)(?:in|wait|after)\s+(?:a\s+)?(\d+)\s*seconds?|(?:\D{0,20})?(\d+)\s*s\b`)
+	retryAMinuteRE = regexp.MustCompile(`(?i)a minute`)
 )
 
 func retryHintSeconds(body []byte) int {
 	message := string(body)
-	if regexp.MustCompile(`(?i)a minute`).MatchString(message) {
+	if retryAMinuteRE.MatchString(message) {
 		return 60
 	}
 	if matches := retryMinuteRE.FindStringSubmatch(message); len(matches) > 1 {

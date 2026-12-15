@@ -5,15 +5,15 @@ import (
 	"testing"
 )
 
-func TestDefaultStackIsAnipmAnikotoAnilightAnimexAniwavesAnipub(t *testing.T) {
+func TestDefaultStackIsAnipmAnikotoAnilightAnimexHianimesAnimekaiAnipub(t *testing.T) {
 	got := defaultEnabledProviderStack()
-	want := []string{"anipm", "anikoto", "anilight", "animex", "aniwaves", "anipub"}
+	want := []string{"anipm", "anikoto", "anilight", "animex", "hianimes", "animekai", "anipub"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("default stack = %v, want %v", got, want)
 	}
-	// Senshi is default-disabled only while its upstream is down (see its
-	// register.go); re-add it here when re-enabled.
-	for _, name := range []string{"senshi", "anineko", "allanime", "animepahe"} {
+	// Senshi and aniwaves are default-disabled while their upstreams are
+	// down (see their register.go); re-add them here when re-enabled.
+	for _, name := range []string{"aniwaves", "senshi", "anineko", "allanime", "animepahe"} {
 		if ProviderEnabled(name) {
 			t.Fatalf("%s should be disabled by default", name)
 		}

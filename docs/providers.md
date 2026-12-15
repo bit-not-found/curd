@@ -337,7 +337,10 @@ Document the decision in a short ADR before building. The compile-time registry 
 | AniPM | `internal/providers/anipm` | JSON search/series/playback-bootstrap APIs, Settlar embed session resolution, soft/hard sub + dub channels |
 | AniLight | `internal/providers/anilight` | JSON search/episodes/sources APIs with session-token handshake, direct mp4 streams + VTT subs on the satella CDN |
 | AnimeX | `internal/providers/animex` | GraphQL catalog search plus REST episodes/servers/sources with direct HLS, per-episode sub/dub flags |
-| AniWaves | `internal/providers/aniwaves` | Ajax search/episode/server lists plus vhscdn embed resolution via getSources HLS |
+| AniWaves | `internal/providers/aniwaves` | Ajax search/episode/server lists plus vhscdn embed resolution via getSources HLS. Currently default-disabled: aniwaves.tv is a parked domain |
+| AnimeKai | `internal/providers/animekai` | Server-rendered catalog search, per-episode sub/dub flags, `/ep/<n>/sources` JSON, MegaPlay stream resolution |
+| HiAnimes | `internal/providers/hianimes` | hianimes.se frontend backed by the animehot.cc JSON API: search, anime details, ranged episode lists, MegaPlay embeds |
+| MegaPlay helper | `internal/providers/megaplay` | Shared embed-page scraping, AES-CBC `enc` decryption, and caption picking used by providers that embed the same player |
 
 Key host files:
 

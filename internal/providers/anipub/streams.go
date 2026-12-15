@@ -33,7 +33,7 @@ func getEpisodeStreamsForMode(showID string, config providers.PlaybackConfig, ep
 			return nil, nil, err
 		}
 	}
-	streamURL, subtitle, err := resolveMegaplayStream(videoLink, mode)
+	streamURL, subtitle, referer, err := resolveMegaplayStreamWithOrigin(videoLink, mode)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -47,7 +47,7 @@ func getEpisodeStreamsForMode(showID string, config providers.PlaybackConfig, ep
 
 	hints := map[string]providers.StreamPlaybackHint{
 		streamURL: {
-			Referrer: megaplayBaseURL + "/",
+			Referrer: referer,
 			Subtitle: subtitle,
 		},
 	}

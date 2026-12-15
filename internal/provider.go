@@ -13,12 +13,14 @@ import (
 	"github.com/wraient/curd/internal/providers/allanime"
 	"github.com/wraient/curd/internal/providers/anikoto"
 	"github.com/wraient/curd/internal/providers/anilight"
+	"github.com/wraient/curd/internal/providers/animekai"
 	"github.com/wraient/curd/internal/providers/animepahe"
 	"github.com/wraient/curd/internal/providers/animex"
 	"github.com/wraient/curd/internal/providers/anineko"
 	"github.com/wraient/curd/internal/providers/anipm"
 	"github.com/wraient/curd/internal/providers/anipub"
 	"github.com/wraient/curd/internal/providers/aniwaves"
+	"github.com/wraient/curd/internal/providers/hianimes"
 	"github.com/wraient/curd/internal/providers/senshi"
 )
 
@@ -1369,6 +1371,10 @@ func providerFactsFromExtra(extra any) providerFacts {
 		return providerFacts{malID: item.MalID, episodes: item.Episodes, typ: item.Type, altTitles: nonEmpty(item.Romaji)}
 	case aniwaves.SearchItem:
 		return providerFacts{typ: item.Type, altTitles: nonEmpty(item.JapaneseTitle)}
+	case animekai.SearchItem:
+		return providerFacts{episodes: item.Episodes, typ: item.Type, altTitles: nonEmpty(item.JapaneseTitle)}
+	case hianimes.SearchItem:
+		return providerFacts{malID: item.MalID, episodes: item.Episodes, typ: item.Type, altTitles: nonEmpty(item.JapaneseTitle)}
 	case allanime.SearchItem:
 		return providerFacts{episodes: item.Episodes}
 	case anineko.SearchItem:
